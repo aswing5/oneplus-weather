@@ -187,9 +187,15 @@ async function load() {
 function tick() {
   $("clock").textContent = new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Stockholm"});
 }
+let peekUntil = 0;
+document.addEventListener("pointerdown", () => {
+  peekUntil = Date.now() + 30000;
+  nightCheck();
+  setTimeout(nightCheck, 30500);
+});
 function nightCheck() {
   const h = Number(new Date().toLocaleString("en-GB",{hour:"2-digit",hour12:false,timeZone:"Europe/Stockholm"}));
-  const night = h >= 22 || h < 7;
+  const night = (h >= 22 || h < 7) && Date.now() > peekUntil;
   document.body.style.visibility = night ? "hidden" : "visible";
   document.documentElement.style.background = night ? "#000" : "";
 }
