@@ -50,6 +50,14 @@
   .status { text-align:right; }
   .error { border:1px solid var(--ink); padding:10px; margin-top:12px; font:13px Arial,sans-serif; display:none; }
 
+  .dep-grid { display:grid; grid-template-columns:1fr 1fr; gap:26px; }
+  .dep-col { display:grid; grid-template-columns:84px 1fr; align-items:center; gap:8px; min-width:0; }
+  .dep-dir { line-height:1.35; }
+  .dep-items { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .dep-time { font:bold clamp(20px,2.6vw,28px)/1.1 Arial,sans-serif; }
+  .dep-clock { font:11px Arial,sans-serif; color:var(--muted); }
+  .dep-empty { font:13px Arial,sans-serif; color:var(--muted); }
+
   @media (max-width:650px) {
     body { padding:12px; }
     .hero { grid-template-columns:1fr; gap:18px; }
@@ -77,6 +85,8 @@
     .section { flex:1; display:flex; flex-direction:column; justify-content:center; padding:6px 0; }
     .section-head { margin-bottom:4px; }
     .section-title { font-size:11px; }
+    .dep-time { font-size:20px; }
+    .dep-grid { gap:22px; }
     .hour time { font-size:12px; }
     .symbol { font-size:22px; height:28px; line-height:28px; margin:0; }
     .hour strong { font-size:15px; }
@@ -116,6 +126,14 @@
   </section>
 
   <section class="section">
+    <div class="section-head"><div class="section-title">DEPARTURES · SÄTRA METRO</div><div class="metric-label">RED LINE 13</div></div>
+    <div class="dep-grid">
+      <div class="dep-col"><div class="metric-label dep-dir">To<br>Ropsten</div><div class="dep-items" id="dep-1"><div class="dep-empty">Loading…</div></div></div>
+      <div class="dep-col"><div class="metric-label dep-dir">To<br>Norsborg</div><div class="dep-items" id="dep-2"><div class="dep-empty">Loading…</div></div></div>
+    </div>
+  </section>
+
+  <section class="section">
     <div class="section-head"><div class="section-title">HOURLY FORECAST</div><div class="metric-label">NEXT 8 HOURS</div></div>
     <div class="hourly" id="hourly"><div class="hour">Fetching weather…</div></div>
   </section>
@@ -126,7 +144,7 @@
   </section>
 
   <div class="error" id="error"></div>
-  <footer><span>DATA: OPEN-METEO · STOCKHOLM</span><span class="status" id="updated">Updating…</span></footer>
+  <footer><span>DATA: OPEN-METEO · SL</span><span class="status" id="updated">Updating…</span></footer>
 </main>
 <script>
 const URL = "https://api.open-meteo.com/v1/forecast?latitude=59.3293&longitude=18.0686&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Europe%2FStockholm&forecast_days=5";
@@ -184,6 +202,38 @@ async function load() {
     $("updated").textContent="UPDATE FAILED";
   }
 }
+const DEP_URL = "https://transport.integration.sl.se/v1/sites/9288/departures";
+function fillDepartures(el, list) {
+  el.innerHTML = "";
+  if (!list.length) { el.innerHTML = '<div class="dep-empty">No departures</div>'; return; }
+  list.forEach(d => {
+    const box = document.createElement("div");
+    const big = document.createElement("div");
+    big.className = "dep-time";
+    big.textContent = d.display;
+    const small = document.createElement("div");
+    small.className = "dep-clock";
+    small.textContent = d.expected.slice(11,16);
+    box.appendChild(big);
+    box.appendChild(small);
+    el.appendChild(box);
+  });
+}
+async function loadDepartures() {
+  try {
+    const r = await fetch(DEP_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error("SL returned " + r.status);
+    const data = await r.json();
+    const metro = (data.departures || [])
+      .filter(d => d.line && d.line.transport_mode === "METRO")
+      .sort((a, b) => a.expected.localeCompare(b.expected));
+    fillDepartures($("dep-1"), metro.filter(d => d.direction_code === 1).slice(0, 2));
+    fillDepartures($("dep-2"), metro.filter(d => d.direction_code === 2).slice(0, 2));
+  } catch (e) {
+    $("dep-1").innerHTML = '<div class="dep-empty">Departures unavailable</div>';
+    $("dep-2").innerHTML = "";
+  }
+}
 function tick() {
   $("clock").textContent = new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Stockholm"});
 }
@@ -205,6 +255,8 @@ nightCheck();
 setInterval(nightCheck,60*1000);
 load();
 setInterval(load,60*60*1000);
+loadDepartures();
+setInterval(loadDepartures,60*1000);
 </script>
 </body>
 </html>
