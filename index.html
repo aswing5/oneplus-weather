@@ -144,7 +144,7 @@
   </section>
 
   <div class="error" id="error"></div>
-  <footer><span>DATA: OPEN-METEO · SL</span><span class="status" id="updated">Updating…</span></footer>
+  <footer><span>DATA: OPEN-METEO · SL</span><span id="bat"></span><span class="status" id="updated">Updating…</span></footer>
 </main>
 <script>
 const URL = "https://api.open-meteo.com/v1/forecast?latitude=59.3293&longitude=18.0686&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Europe%2FStockholm&forecast_days=5";
@@ -234,6 +234,42 @@ async function loadDepartures() {
     $("dep-2").innerHTML = "";
   }
 }
+let batRef = null;
+const BAT_KEY = "batlog";
+function readBatLog() { try { return JSON.parse(localStorage.getItem(BAT_KEY) || "[]"); } catch (e) { return []; } }
+function writeBatLog(l) { try { localStorage.setItem(BAT_KEY, JSON.stringify(l)); } catch (e) {} }
+function batUpdate() {
+  if (!batRef) return;
+  const level = Math.round(batRef.level * 100), charging = batRef.charging, now = Date.now();
+  let log = readBatLog();
+  const last = log[log.length - 1];
+  if (!last || now - last.t >= 9 * 60 * 1000) {
+    log.push({ t: now, l: level, c: charging ? 1 : 0 });
+    log = log.filter(x => x.t > now - 72 * 3600 * 1000);
+    writeBatLog(log);
+  }
+  let dr = 0, drH = 0, ga = 0, gaH = 0;
+  for (let i = 1; i < log.length; i++) {
+    const a = log[i - 1], b = log[i], h = (b.t - a.t) / 3600000;
+    if (h <= 0 || h > 0.5) continue;
+    if (!a.c && !b.c) { dr += a.l - b.l; drH += h; }
+    else if (a.c && b.c) { ga += b.l - a.l; gaH += h; }
+  }
+  const parts = ["BAT " + level + "%" + (charging ? " ⚡" : "")];
+  if (drH >= 1) parts.push("DRAIN " + (dr / drH).toFixed(1) + "%/H");
+  if (gaH >= 0.5) parts.push("CHARGE +" + (ga / gaH).toFixed(0) + "%/H");
+  $("bat").textContent = parts.join(" · ");
+}
+async function batInit() {
+  if (!navigator.getBattery) { $("bat").textContent = "BAT N/A"; return; }
+  try {
+    batRef = await navigator.getBattery();
+    batRef.addEventListener("chargingchange", batUpdate);
+    batRef.addEventListener("levelchange", batUpdate);
+    batUpdate();
+    setInterval(batUpdate, 5 * 60 * 1000);
+  } catch (e) { $("bat").textContent = "BAT N/A"; }
+}
 function tick() {
   $("clock").textContent = new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Stockholm"});
 }
@@ -257,6 +293,7 @@ load();
 setInterval(load,60*60*1000);
 loadDepartures();
 setInterval(loadDepartures,60*1000);
+batInit();
 </script>
 </body>
 </html>
